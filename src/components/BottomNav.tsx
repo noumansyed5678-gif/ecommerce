@@ -1,0 +1,38 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { ChartIcon, DumbbellIcon, HomeIcon } from "./icons";
+
+const items = [
+  { href: "/", label: "Home", Icon: HomeIcon },
+  { href: "/log", label: "Log", Icon: DumbbellIcon },
+  { href: "/progress", label: "Progress", Icon: ChartIcon },
+] as const;
+
+export default function BottomNav() {
+  const pathname = usePathname();
+  return (
+    <nav
+      aria-label="Main"
+      className="sticky bottom-0 mt-auto grid grid-cols-3 border-t border-line bg-bar px-2 pt-2 pb-[max(20px,env(safe-area-inset-bottom))]"
+    >
+      {items.map(({ href, label, Icon }) => {
+        const active = pathname === href;
+        return (
+          <Link
+            key={href}
+            href={href}
+            aria-current={active ? "page" : undefined}
+            className={`flex min-h-13 flex-col items-center justify-center gap-1 text-xs ${
+              active ? "text-accent" : "text-muted hover:text-fg"
+            }`}
+          >
+            <Icon />
+            {label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
