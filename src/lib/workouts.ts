@@ -10,6 +10,8 @@ export type Workout = {
   startedAt: string;
   finishedAt?: string;
   exercises: ExerciseEntry[];
+  /** Public link to an optional progress photo in Supabase Storage. */
+  photoUrl?: string;
 };
 
 const WORKOUTS_KEY = "gym-tracker.workouts";
@@ -93,16 +95,29 @@ export function saveDraft(draft: Workout | null) {
   write(DRAFT_KEY, draft);
 }
 
-export function finishDraft(draft: Workout) {
+/** Saves the draft as a finished workout and returns it. */
+export function finishDraft(draft: Workout): Workout {
   const exercises = draft.exercises
     .map((ex) => ({ ...ex, sets: ex.sets.filter((s) => s.done) }))
     .filter((ex) => ex.sets.length > 0);
+  const finished = {
+    ...draft,
+    exercises,
+    finishedAt: new Date().toISOString(),
+  };
   const all = read<Workout[]>(WORKOUTS_KEY, EMPTY);
-  write(WORKOUTS_KEY, [
-    ...all,
-    { ...draft, exercises, finishedAt: new Date().toISOString() },
-  ]);
+  write(WORKOUTS_KEY, [...all, finished]);
   write(DRAFT_KEY, null);
+  return finished;
+}
+
+/** Changes fields of a saved workout. */
+export function updateWorkout(id: string, patch: Partial<Workout>) {
+  const all = read<Workout[]>(WORKOUTS_KEY, EMPTY);
+  write(
+    WORKOUTS_KEY,
+    all.map((w) => (w.id === id ? { ...w, ...patch } : w)),
+  );
 }
 
 export function newId() {

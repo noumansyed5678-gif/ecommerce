@@ -176,6 +176,23 @@ export default function HomeView() {
                   <span>{workoutVolume(w).toLocaleString("en-GB")} kg</span>
                   {minutes(w) && <span>{minutes(w)}</span>}
                 </div>
+                {w.photoUrl && (
+                  <a
+                    href={w.photoUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block overflow-hidden rounded-xl"
+                  >
+                    {/* Public Supabase Storage link. */}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={w.photoUrl}
+                      alt={`Progress photo from ${w.name}`}
+                      loading="lazy"
+                      className="max-h-64 w-full object-cover"
+                    />
+                  </a>
+                )}
               </li>
             ))}
           </ul>

@@ -23,6 +23,7 @@ import {
   type SetEntry,
   type Workout,
 } from "@/lib/workouts";
+import { photoProblem, saveWorkoutRow, uploadProgressPhoto } from "@/lib/cloud";
 
 function useElapsed(startIso: string | undefined) {
   const [now, setNow] = useState(0);
@@ -51,6 +52,7 @@ export default function LogView() {
   const stored = useDraft();
   const workouts = useWorkouts();
   const [picking, setPicking] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const leaving = useRef(false);
 
   // Start a new workout the first time this page opens without one.
@@ -96,7 +98,12 @@ export default function LogView() {
 
   const finish = () => {
     leaving.current = true;
-    finishDraft(draft);
+    const finished = finishDraft(draft);
+    // Also keep a row in Supabase. The workout is already saved locally,
+    // so a failed upload never loses it.
+    saveWorkoutRow(finished).catch((e) =>
+      console.warn("Could not save workout to Supabase:", e),
+    );
     router.push("/");
   };
 
@@ -127,7 +134,7 @@ export default function LogView() {
         <button
           type="button"
           onClick={finish}
-          disabled={doneSets.length === 0}
+          disabled={doneSets.length === 0 || photoBusy}
           className="h-11 rounded-full bg-accent px-[18px] text-[15px] font-semibold text-ink hover:brightness-95 disabled:cursor-not-allowed disabled:bg-line disabled:text-muted"
         >
           Finish
@@ -307,6 +314,12 @@ export default function LogView() {
         </button>
       )}
 
+      <PhotoField
+        photoUrl={draft.photoUrl}
+        onBusy={setPhotoBusy}
+        onChange={(photoUrl) => update((w) => ({ ...w, photoUrl }))}
+      />
+
       <button
         type="button"
         onClick={discard}
@@ -389,6 +402,116 @@ function ExercisePicker({
           </li>
         )}
       </ul>
+    </section>
+  );
+}
+
+function PhotoField({
+  photoUrl,
+  onChange,
+  onBusy,
+}: {
+  photoUrl?: string;
+  onChange: (url: string | undefined) => void;
+  onBusy: (busy: boolean) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const pick = async (file: File | undefined) => {
+    if (inputRef.current) inputRef.current.value = "";
+    if (!file) return;
+    const problem = photoProblem(file);
+    if (problem) return setError(problem);
+    setError(null);
+    setBusy(true);
+    onBusy(true);
+    try {
+      onChange(await uploadProgressPhoto(file));
+    } catch {
+      setError(
+        "Sorry, the photo didn't upload. Check your connection and try again.",
+      );
+    } finally {
+      setBusy(false);
+      onBusy(false);
+    }
+  };
+
+  return (
+    <section
+      aria-labelledby="photo-h"
+      className="flex flex-col gap-3 rounded-[20px] border border-line bg-card p-4"
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 id="photo-h" className="text-[17px] font-semibold">
+          Progress photo
+        </h2>
+        <span className="text-xs text-muted">Optional · images up to 5 MB</span>
+      </div>
+
+      {photoUrl && (
+        <div className="relative overflow-hidden rounded-2xl">
+          {/* Public Supabase Storage link. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={photoUrl}
+            alt="Progress photo for this workout"
+            className="max-h-80 w-full object-cover"
+          />
+          <button
+            type="button"
+            onClick={() => onChange(undefined)}
+            aria-label="Remove photo from this workout"
+            className="absolute top-2 right-2 flex size-11 items-center justify-center rounded-full bg-ink/80 text-fg hover:bg-ink"
+          >
+            <CloseIcon />
+          </button>
+        </div>
+      )}
+
+      <input
+        ref={inputRef}
+        id="progress-photo"
+        type="file"
+        accept="image/*"
+        disabled={busy}
+        onChange={(e) => pick(e.target.files?.[0])}
+        className="peer sr-only"
+      />
+      <label
+        htmlFor="progress-photo"
+        aria-disabled={busy}
+        className={`flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-line-strong text-sm font-medium hover:bg-line/40 peer-focus-visible:ring-2 peer-focus-visible:ring-accent ${
+          busy ? "pointer-events-none opacity-60" : ""
+        }`}
+      >
+        {busy ? (
+          <>
+            <span
+              aria-hidden="true"
+              className="size-4 animate-spin rounded-full border-2 border-muted border-t-accent"
+            />
+            Uploading photo…
+          </>
+        ) : photoUrl ? (
+          "Change photo"
+        ) : (
+          <>
+            <PlusIcon className="size-4" />
+            Add a photo
+          </>
+        )}
+      </label>
+      <p aria-live="polite" className="sr-only">
+        {busy ? "Uploading photo" : ""}
+      </p>
+      {error && (
+        <p role="alert" className="text-sm text-[#ff8a7a]">
+          {error}
+        </p>
+      )}
     </section>
   );
 }
