@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChartIcon, DumbbellIcon, HomeIcon } from "./icons";
+import { ChartIcon, DumbbellIcon, HomeIcon, MediaIcon } from "./icons";
 
 const items = [
   { href: "/", label: "Home", Icon: HomeIcon },
   { href: "/log", label: "Log", Icon: DumbbellIcon },
   { href: "/progress", label: "Progress", Icon: ChartIcon },
+  { href: "/media", label: "Media", Icon: MediaIcon },
 ] as const;
 
 export default function BottomNav() {
@@ -15,7 +16,7 @@ export default function BottomNav() {
   return (
     <nav
       aria-label="Main"
-      className="sticky bottom-0 mt-auto grid grid-cols-3 border-t border-line bg-bar px-2 pt-2 pb-[max(20px,env(safe-area-inset-bottom))]"
+      className="sticky bottom-0 mt-auto grid grid-cols-4 border-t border-line bg-bar px-2 pt-2 pb-[max(20px,env(safe-area-inset-bottom))]"
     >
       {items.map(({ href, label, Icon }) => {
         const active = pathname === href;

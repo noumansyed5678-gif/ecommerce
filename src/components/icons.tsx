@@ -57,3 +57,11 @@ export const CloseIcon = ({ className = "size-[18px]" }: P) => (
     <path d="M6 6l12 12M18 6L6 18" />
   </svg>
 );
+
+export const MediaIcon = ({ className = "size-[22px]" }: P) => (
+  <svg {...base} strokeWidth={1.8} className={className}>
+    <rect x="3" y="5" width="18" height="14" rx="2.5" />
+    <circle cx="8.5" cy="10" r="1.5" />
+    <path d="M21 15.5l-5-5L6 19" />
+  </svg>
+);
