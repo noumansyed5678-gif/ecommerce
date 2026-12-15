@@ -18,12 +18,18 @@ import {
   newDraft,
   saveDraft,
   setVolume,
+  updateWorkout,
   useDraft,
   useWorkouts,
   type SetEntry,
   type Workout,
 } from "@/lib/workouts";
-import { photoProblem, saveWorkoutRow, uploadProgressPhoto } from "@/lib/cloud";
+import {
+  photoProblem,
+  saveWorkoutRow,
+  summarizeWorkout,
+  uploadProgressPhoto,
+} from "@/lib/cloud";
 
 function useElapsed(startIso: string | undefined) {
   const [now, setNow] = useState(0);
@@ -104,6 +110,13 @@ export default function LogView() {
     saveWorkoutRow(finished).catch((e) =>
       console.warn("Could not save workout to Supabase:", e),
     );
+    // Ask the AI for a summary; Home shows it below the entry when ready.
+    updateWorkout(finished.id, { summaryState: "thinking" });
+    summarizeWorkout(finished)
+      .then((summary) =>
+        updateWorkout(finished.id, { summary, summaryState: undefined }),
+      )
+      .catch(() => updateWorkout(finished.id, { summaryState: "failed" }));
     router.push("/");
   };
 

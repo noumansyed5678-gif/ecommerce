@@ -12,6 +12,10 @@ export type Workout = {
   exercises: ExerciseEntry[];
   /** Public link to an optional progress photo in Supabase Storage. */
   photoUrl?: string;
+  /** Short AI summary written after the workout is finished. */
+  summary?: string;
+  /** "thinking" while the AI writes the summary; "failed" if it couldn't. */
+  summaryState?: "thinking" | "failed";
 };
 
 const WORKOUTS_KEY = "gym-tracker.workouts";

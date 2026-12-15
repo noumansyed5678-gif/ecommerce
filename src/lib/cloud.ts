@@ -49,3 +49,23 @@ export async function saveWorkoutRow(w: Workout): Promise<void> {
     });
   if (error) throw new Error(error.message);
 }
+
+/**
+ * Asks the workout-summary edge function for a short motivational summary.
+ * The OpenRouter key stays inside the edge function.
+ */
+export async function summarizeWorkout(w: Workout): Promise<string> {
+  const { data, error } = await supabase().functions.invoke<{
+    summary?: string;
+  }>("workout-summary", {
+    body: {
+      name: w.name,
+      exercises: w.exercises.map((ex) => ({
+        name: ex.name,
+        sets: ex.sets.map((s) => ({ kg: s.kg, reps: s.reps })),
+      })),
+    },
+  });
+  if (error || !data?.summary) throw error ?? new Error("No summary");
+  return data.summary;
+}

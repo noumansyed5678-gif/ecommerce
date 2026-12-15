@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
 import { CheckIcon, PlusIcon } from "@/components/icons";
 import {
   fmtDate,
   loadSampleData,
   prWorkoutIds,
   sortedByDate,
+  updateWorkout,
   useDraft,
   useWorkouts,
   workoutSetCount,
@@ -35,6 +37,21 @@ function minutes(w: Workout) {
 export default function HomeView() {
   const workouts = useWorkouts();
   const draft = useDraft();
+
+  // A summary still "thinking" a minute after the workout ended was cut
+  // off (for example by a page reload): show it as failed instead.
+  useEffect(() => {
+    for (const w of workouts ?? []) {
+      if (
+        w.summaryState === "thinking" &&
+        w.finishedAt &&
+        Date.now() - new Date(w.finishedAt).getTime() > 60_000
+      ) {
+        updateWorkout(w.id, { summaryState: "failed" });
+      }
+    }
+  }, [workouts]);
+
   if (workouts === null) return <main className="flex-1" aria-busy="true" />;
 
   // Only reached in the browser, once saved workouts have loaded.
@@ -176,6 +193,7 @@ export default function HomeView() {
                   <span>{workoutVolume(w).toLocaleString("en-GB")} kg</span>
                   {minutes(w) && <span>{minutes(w)}</span>}
                 </div>
+                <Summary workout={w} />
                 {w.photoUrl && (
                   <a
                     href={w.photoUrl}
@@ -223,5 +241,30 @@ function Stat({
         {unit && <span className="text-sm text-muted">{unit}</span>}
       </span>
     </div>
+  );
+}
+
+function Summary({ workout: w }: { workout: Workout }) {
+  if (w.summaryState === "thinking") {
+    return (
+      <p
+        aria-live="polite"
+        className="flex items-center gap-2 rounded-xl bg-ink px-3 py-2.5 text-[13px] text-muted"
+      >
+        <span aria-hidden="true" className="animate-pulse text-base">
+          🤔
+        </span>
+        Thinking of a summary…
+      </p>
+    );
+  }
+  if (!w.summary) return null;
+  return (
+    <p
+      aria-live="polite"
+      className="rounded-xl bg-accent/10 px-3 py-2.5 text-sm leading-snug text-fg"
+    >
+      {w.summary}
+    </p>
   );
 }
