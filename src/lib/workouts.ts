@@ -194,7 +194,7 @@ export async function syncWorkouts(userId: string) {
     console.warn("Could not save workouts to your account yet:", e);
   }
   try {
-    const remote = await fetchWorkouts();
+    const remote = await fetchWorkouts(userId);
     const ids = new Set(remote.map((w) => w.id));
     const stillPending = read<Workout[]>(WORKOUTS_KEY, EMPTY).filter(
       (w) => w.pendingSync && !ids.has(w.id),
@@ -216,6 +216,14 @@ export async function syncWorkouts(userId: string) {
   } catch (e) {
     console.warn("Could not load workouts from your account:", e);
   }
+}
+
+/** Drops a workout from this device's copy (after an admin deletes it). */
+export function forgetWorkout(id: string) {
+  write(
+    WORKOUTS_KEY,
+    read<Workout[]>(WORKOUTS_KEY, EMPTY).filter((w) => w.id !== id),
+  );
 }
 
 /** Forgets this device's copy of the signed-in person's data (on sign-out). */

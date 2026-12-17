@@ -67,7 +67,7 @@ export async function saveWorkouts(ws: Workout[]): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
-type Row = {
+export type WorkoutRow = {
   id: string;
   name: string;
   started_at: string;
@@ -81,15 +81,19 @@ type Row = {
   }[];
 };
 
-/** All of the signed-in user's workouts, oldest first. */
-export async function fetchWorkouts(): Promise<Workout[]> {
+/**
+ * One user's workouts, oldest first. Always pass the user: admins can read
+ * everyone's rows, so an unfiltered query would mix other people's in.
+ */
+export async function fetchWorkouts(userId: string): Promise<Workout[]> {
   const { data, error } = await supabase()
     .from("workouts")
     .select(
       "id, name, started_at, finished_at, photo_url, summary, workout_exercises(position, name, exercise_sets(position, kg, reps, done))",
     )
+    .eq("user_id", userId)
     .order("started_at", { ascending: true })
-    .returns<Row[]>();
+    .returns<WorkoutRow[]>();
   if (error) throw new Error(error.message);
   return (data ?? []).map((r) => ({
     id: r.id,

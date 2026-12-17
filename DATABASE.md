@@ -37,6 +37,28 @@ Saves whole workouts with their exercises and sets in one transaction, owned
 by the caller. A workout whose id already exists is skipped, so retries are
 safe. Signed-in users only; it runs with the caller's permissions.
 
+### `user_roles`
+
+Who is an admin. One row per admin: `user_id`, `role` (`'admin'`),
+`created_at`. Each user can read only their own row; nobody can add or change
+roles from the website. Grant admin in the SQL editor:
+
+```sql
+insert into public.user_roles (user_id, role)
+select id, 'admin' from auth.users where email = 'person@example.com';
+```
+
+Remove it with `delete from public.user_roles where user_id = '…';`.
+
+### Admin functions
+
+- `private.is_admin()`: true when the caller is an admin. Used inside the
+  rules below; not callable over the API.
+- `admin_list_users()`: every user's email, join date, last sign-in, admin
+  flag, workout and photo counts. Refuses non-admins.
+- `admin_remove_photo_link(workout_id)`: clears a workout's `photo_url`
+  after an admin deletes the photo. Refuses non-admins.
+
 ## Storage buckets
 
 ### `progress-photos` (public)
@@ -77,15 +99,24 @@ owner can upload, view, replace or delete files in their own folder
 
 ## Who can do what
 
-| What                                | Who                                              |
-| ----------------------------------- | ------------------------------------------------ |
-| Use any page of the app             | Signed-in users (others are sent to `/login`)    |
-| Read, add, change, delete workouts  | Only the signed-in owner                         |
-| Add photos to `progress-photos`     | Signed-in users, into their own folder only      |
-| View photos in `progress-photos`    | **Anyone** with the link (public bucket)         |
-| Change or delete those photos       | **Nobody** from the website (dashboard only)     |
-| Call `workout-summary`              | Signed-in users                                  |
-| Everything in the `media` bucket    | Only the signed-in owner                         |
+There are two roles: **users** (everyone who signs in) and **admins** (listed
+in `user_roles`). The database enforces all of this; the website only hides
+what a person can't use.
+
+| What                                     | User                     | Admin              |
+| ---------------------------------------- | ------------------------ | ------------------ |
+| Use any page of the app                  | Yes (signed in)          | Yes                |
+| See workouts, exercises, sets            | Own only                 | Everyone's         |
+| Add or change workouts                   | Own only                 | Own only           |
+| Delete workouts                          | Own only                 | Anyone's           |
+| Add progress photos                      | Into own folder          | Into own folder    |
+| View progress photos                     | Anyone with the link     | Anyone with link   |
+| Delete progress photos                   | No                       | Anyone's           |
+| See the list of users (`/admin`)         | No                       | Yes                |
+| Call `workout-summary`                   | Yes                      | Yes                |
+| `media` bucket                           | Own files only           | Own files only     |
+| Grant or remove admin                    | No                       | No (SQL editor only) |
+| Visitors who aren't signed in            | Sent to `/login`, no data |                    |
 
 Progress photos stay public so a link opens the picture; the links contain
 random ids, so they can't be guessed.
