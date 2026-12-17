@@ -29,7 +29,14 @@ export default function LoginView() {
         options: { emailRedirectTo: window.location.origin },
       });
       if (error) setError(friendly(error.message));
-      else if (!data.session)
+      // Supabase hides whether an email is taken: for an existing account it
+      // reports success with no session and no identities, and sends nothing.
+      else if (data.user && data.user.identities?.length === 0) {
+        setMode("signin");
+        setError(
+          "There's already an account with this email (maybe from an email sign-in link). Tap “Forgot password?” below to set a password for it.",
+        );
+      } else if (!data.session)
         setNotice(
           `Almost there: we sent a confirmation link to ${email.trim()}. Open it, then sign in here.`,
         );
