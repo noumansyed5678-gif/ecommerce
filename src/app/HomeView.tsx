@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect } from "react";
-import { CheckIcon, PlusIcon } from "@/components/icons";
+import { CheckIcon, PlusIcon, UserIcon } from "@/components/icons";
 import {
   fmtDate,
   loadSampleData,
@@ -77,17 +77,26 @@ export default function HomeView() {
 
   return (
     <main className="flex flex-1 flex-col gap-6 px-5 pt-7 pb-6">
-      <header className="flex flex-col gap-1">
-        <span className="text-[13px] text-muted">
-          {today.toLocaleDateString("en-GB", {
-            weekday: "long",
-            day: "numeric",
-            month: "long",
-          })}
-        </span>
-        <h1 className="font-display text-[30px] font-bold tracking-tight">
-          Your workouts
-        </h1>
+      <header className="flex items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <span className="text-[13px] text-muted">
+            {today.toLocaleDateString("en-GB", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+            })}
+          </span>
+          <h1 className="font-display text-[30px] font-bold tracking-tight">
+            Your workouts
+          </h1>
+        </div>
+        <Link
+          href="/account"
+          aria-label="Account"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full border border-line bg-card hover:border-line-strong"
+        >
+          <UserIcon />
+        </Link>
       </header>
 
       <section

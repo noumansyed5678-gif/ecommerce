@@ -2,6 +2,7 @@
 
 import type { Session } from "@supabase/supabase-js";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSession } from "@/lib/auth";
 import { CloseIcon, PlusIcon } from "@/components/icons";
 import { MAX_UPLOAD_BYTES, MEDIA_BUCKET, supabase } from "@/lib/supabase";
 
@@ -15,108 +16,16 @@ type MediaItem = {
 const MB = 1024 * 1024;
 
 export default function MediaView() {
-  // undefined while we check for an existing sign-in
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
-
-  useEffect(() => {
-    const sb = supabase();
-    sb.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = sb.auth.onAuthStateChange((_event, s) => setSession(s));
-    return () => data.subscription.unsubscribe();
-  }, []);
-
+  const session = useSession();
+  // Pages are only shown once someone is signed in (see AuthProvider).
+  if (!session) return null;
   return (
     <main className="flex flex-1 flex-col gap-5 px-5 pt-7 pb-6">
       <h1 className="font-display text-[30px] font-bold tracking-tight">
         Media
       </h1>
-      {session === undefined ? (
-        <div aria-busy="true" className="h-40" />
-      ) : session ? (
-        <Library session={session} />
-      ) : (
-        <SignIn />
-      )}
+      <Library session={session} />
     </main>
-  );
-}
-
-function SignIn() {
-  const [email, setEmail] = useState("");
-  const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setState("sending");
-    setError(null);
-    const { error } = await supabase().auth.signInWithOtp({
-      email: email.trim(),
-      options: { emailRedirectTo: `${window.location.origin}/media` },
-    });
-    if (error) {
-      setError(error.message);
-      setState("idle");
-    } else {
-      setState("sent");
-    }
-  };
-
-  if (state === "sent") {
-    return (
-      <div className="flex flex-col gap-3 rounded-[20px] border border-line bg-card p-4">
-        <h2 className="text-[17px] font-semibold">Check your email</h2>
-        <p className="text-sm text-muted">
-          We sent a sign-in link to{" "}
-          <span className="text-fg">{email.trim()}</span>. Open it on this
-          device to start uploading.
-        </p>
-        <button
-          type="button"
-          onClick={() => setState("idle")}
-          className="h-11 self-start rounded-xl border border-line px-4 text-sm font-medium hover:border-line-strong"
-        >
-          Use a different email
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <form
-      onSubmit={submit}
-      className="flex flex-col gap-3 rounded-[20px] border border-line bg-card p-4"
-    >
-      <h2 className="text-[17px] font-semibold">Sign in to upload</h2>
-      <p className="text-sm text-muted">
-        Your photos and videos are private to you. We&apos;ll email you a
-        sign-in link, no password needed.
-      </p>
-      <label htmlFor="email" className="text-xs text-muted">
-        Email
-      </label>
-      <input
-        id="email"
-        type="email"
-        required
-        autoComplete="email"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        className="-mt-1.5 h-12 rounded-xl border border-line bg-ink px-3.5 text-base outline-none focus:border-accent"
-      />
-      {error && (
-        <p role="alert" className="text-sm text-[#ff8a7a]">
-          {error}
-        </p>
-      )}
-      <button
-        type="submit"
-        disabled={state === "sending"}
-        className="h-12 rounded-xl bg-accent text-base font-semibold text-ink hover:brightness-95 disabled:opacity-60"
-      >
-        {state === "sending" ? "Sending…" : "Email me a sign-in link"}
-      </button>
-    </form>
   );
 }
 

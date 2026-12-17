@@ -12,24 +12,18 @@ import {
 } from "@/components/icons";
 import {
   COMMON_EXERCISES,
-  finishDraft,
+  finishAndSave,
   fmtKg,
   lastSetsFor,
   newDraft,
   saveDraft,
   setVolume,
-  updateWorkout,
   useDraft,
   useWorkouts,
   type SetEntry,
   type Workout,
 } from "@/lib/workouts";
-import {
-  photoProblem,
-  saveWorkoutRow,
-  summarizeWorkout,
-  uploadProgressPhoto,
-} from "@/lib/cloud";
+import { photoProblem, uploadProgressPhoto } from "@/lib/cloud";
 
 function useElapsed(startIso: string | undefined) {
   const [now, setNow] = useState(0);
@@ -104,19 +98,8 @@ export default function LogView() {
 
   const finish = () => {
     leaving.current = true;
-    const finished = finishDraft(draft);
-    // Also keep a row in Supabase. The workout is already saved locally,
-    // so a failed upload never loses it.
-    saveWorkoutRow(finished).catch((e) =>
-      console.warn("Could not save workout to Supabase:", e),
-    );
-    // Ask the AI for a summary; Home shows it below the entry when ready.
-    updateWorkout(finished.id, { summaryState: "thinking" });
-    summarizeWorkout(finished)
-      .then((summary) =>
-        updateWorkout(finished.id, { summary, summaryState: undefined }),
-      )
-      .catch(() => updateWorkout(finished.id, { summaryState: "failed" }));
+    // Saves on this device, then to the account, then asks for a summary.
+    finishAndSave(draft);
     router.push("/");
   };
 

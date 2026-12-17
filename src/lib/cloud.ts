@@ -22,12 +22,19 @@ export function photoProblem(file: File): string | null {
   return null;
 }
 
-/** Uploads a progress photo and returns its public link. */
+async function userId(): Promise<string> {
+  const { data } = await supabase().auth.getSession();
+  const id = data.session?.user.id;
+  if (!id) throw new Error("Not signed in");
+  return id;
+}
+
+/** Uploads a progress photo into the signed-in user's folder; returns its public link. */
 export async function uploadProgressPhoto(file: File): Promise<string> {
   const ext = (file.name.split(".").pop() ?? "jpg")
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
-  const path = `${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${ext || "jpg"}`;
+  const path = `${await userId()}/${crypto.randomUUID()}.${ext || "jpg"}`;
   const bucket = supabase().storage.from(PHOTO_BUCKET);
   const { error } = await bucket.upload(path, file, {
     contentType: file.type,
@@ -37,16 +44,77 @@ export async function uploadProgressPhoto(file: File): Promise<string> {
   return bucket.getPublicUrl(path).data.publicUrl;
 }
 
-/** Saves a finished workout as a row in the Supabase workouts table. */
-export async function saveWorkoutRow(w: Workout): Promise<void> {
-  const { error } = await supabase()
-    .from("workouts")
-    .insert({
+/**
+ * Saves finished workouts (with exercises and sets) to the signed-in
+ * user's account, all or nothing. Workouts already saved are skipped.
+ */
+export async function saveWorkouts(ws: Workout[]): Promise<void> {
+  if (ws.length === 0) return;
+  const { error } = await supabase().rpc("save_workouts", {
+    p_workouts: ws.map((w) => ({
+      id: w.id,
       name: w.name,
       started_at: w.startedAt,
       finished_at: w.finishedAt ?? null,
       photo_url: w.photoUrl ?? null,
-    });
+      summary: w.summary ?? null,
+      exercises: w.exercises.map((ex) => ({
+        name: ex.name,
+        sets: ex.sets.map((s) => ({ kg: s.kg, reps: s.reps, done: s.done })),
+      })),
+    })),
+  });
+  if (error) throw new Error(error.message);
+}
+
+type Row = {
+  id: string;
+  name: string;
+  started_at: string;
+  finished_at: string | null;
+  photo_url: string | null;
+  summary: string | null;
+  workout_exercises: {
+    position: number;
+    name: string;
+    exercise_sets: { position: number; kg: number; reps: number; done: boolean }[];
+  }[];
+};
+
+/** All of the signed-in user's workouts, oldest first. */
+export async function fetchWorkouts(): Promise<Workout[]> {
+  const { data, error } = await supabase()
+    .from("workouts")
+    .select(
+      "id, name, started_at, finished_at, photo_url, summary, workout_exercises(position, name, exercise_sets(position, kg, reps, done))",
+    )
+    .order("started_at", { ascending: true })
+    .returns<Row[]>();
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((r) => ({
+    id: r.id,
+    name: r.name,
+    startedAt: r.started_at,
+    finishedAt: r.finished_at ?? undefined,
+    photoUrl: r.photo_url ?? undefined,
+    summary: r.summary ?? undefined,
+    exercises: [...r.workout_exercises]
+      .sort((a, b) => a.position - b.position)
+      .map((ex) => ({
+        name: ex.name,
+        sets: [...ex.exercise_sets]
+          .sort((a, b) => a.position - b.position)
+          .map((s) => ({ kg: Number(s.kg), reps: s.reps, done: s.done })),
+      })),
+  }));
+}
+
+/** Stores the AI summary with the saved workout. */
+export async function saveSummary(id: string, summary: string): Promise<void> {
+  const { error } = await supabase()
+    .from("workouts")
+    .update({ summary })
+    .eq("id", id);
   if (error) throw new Error(error.message);
 }
 

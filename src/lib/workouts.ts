@@ -1,6 +1,12 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import {
+  fetchWorkouts,
+  saveSummary,
+  saveWorkouts,
+  summarizeWorkout,
+} from "./cloud";
 
 export type SetEntry = { kg: number; reps: number; done: boolean };
 export type ExerciseEntry = { name: string; sets: SetEntry[] };
@@ -16,10 +22,14 @@ export type Workout = {
   summary?: string;
   /** "thinking" while the AI writes the summary; "failed" if it couldn't. */
   summaryState?: "thinking" | "failed";
+  /** True until the workout is saved to the signed-in user's account. */
+  pendingSync?: boolean;
 };
 
 const WORKOUTS_KEY = "gym-tracker.workouts";
 const DRAFT_KEY = "gym-tracker.draft";
+/** Which signed-in user the workouts saved on this device belong to. */
+const OWNER_KEY = "gym-tracker.owner";
 const CHANGE_EVENT = "gym-tracker:change";
 
 export const COMMON_EXERCISES = [
@@ -100,14 +110,16 @@ export function saveDraft(draft: Workout | null) {
 }
 
 /** Saves the draft as a finished workout and returns it. */
-export function finishDraft(draft: Workout): Workout {
+function finishDraft(draft: Workout): Workout {
   const exercises = draft.exercises
     .map((ex) => ({ ...ex, sets: ex.sets.filter((s) => s.done) }))
     .filter((ex) => ex.sets.length > 0);
-  const finished = {
+  const finished: Workout = {
     ...draft,
     exercises,
     finishedAt: new Date().toISOString(),
+    pendingSync: true,
+    summaryState: "thinking",
   };
   const all = read<Workout[]>(WORKOUTS_KEY, EMPTY);
   write(WORKOUTS_KEY, [...all, finished]);
@@ -125,7 +137,117 @@ export function updateWorkout(id: string, patch: Partial<Workout>) {
 }
 
 export function newId() {
-  return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  return crypto.randomUUID();
+}
+
+const isUuid = (id: string) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
+/* ---------- syncing with the signed-in account ---------- */
+
+/** Uploads workouts not yet saved to the account. Failures are retried later. */
+async function pushPending() {
+  const pending = read<Workout[]>(WORKOUTS_KEY, EMPTY).filter(
+    (w) => w.pendingSync,
+  );
+  if (pending.length === 0) return;
+  // Save in chunks so a large first upload stays well under request limits.
+  for (let i = 0; i < pending.length; i += 25) {
+    const chunk = pending.slice(i, i + 25);
+    await saveWorkouts(chunk);
+    const done = new Set(chunk.map((w) => w.id));
+    write(
+      WORKOUTS_KEY,
+      read<Workout[]>(WORKOUTS_KEY, EMPTY).map((w) =>
+        done.has(w.id) ? { ...w, pendingSync: undefined } : w,
+      ),
+    );
+  }
+}
+
+/**
+ * Called when someone signs in: saves any workouts logged on this device
+ * before (or while offline) to their account, then loads every workout in
+ * their account.
+ */
+export async function syncWorkouts(userId: string) {
+  const owner = window.localStorage.getItem(OWNER_KEY);
+  let local = read<Workout[]>(WORKOUTS_KEY, EMPTY);
+  if (owner === null) {
+    // Workouts from before sign-in existed: bring them into this account.
+    local = local.map((w) => ({
+      ...w,
+      id: isUuid(w.id) ? w.id : newId(),
+      pendingSync: true,
+    }));
+  } else if (owner !== userId) {
+    // Another person's data on this device: never mix it in.
+    local = [];
+    write(DRAFT_KEY, null);
+  }
+  window.localStorage.setItem(OWNER_KEY, userId);
+  write(WORKOUTS_KEY, local);
+
+  try {
+    await pushPending();
+  } catch (e) {
+    console.warn("Could not save workouts to your account yet:", e);
+  }
+  try {
+    const remote = await fetchWorkouts();
+    const ids = new Set(remote.map((w) => w.id));
+    const stillPending = read<Workout[]>(WORKOUTS_KEY, EMPTY).filter(
+      (w) => w.pendingSync && !ids.has(w.id),
+    );
+    // Keep a "thinking" state for summaries still being written.
+    const thinking = new Set(
+      read<Workout[]>(WORKOUTS_KEY, EMPTY)
+        .filter((w) => w.summaryState === "thinking")
+        .map((w) => w.id),
+    );
+    write(WORKOUTS_KEY, [
+      ...remote.map((w) =>
+        thinking.has(w.id) && !w.summary
+          ? { ...w, summaryState: "thinking" as const }
+          : w,
+      ),
+      ...stillPending,
+    ]);
+  } catch (e) {
+    console.warn("Could not load workouts from your account:", e);
+  }
+}
+
+/** Forgets this device's copy of the signed-in person's data (on sign-out). */
+export function clearLocalData() {
+  window.localStorage.removeItem(OWNER_KEY);
+  write(WORKOUTS_KEY, null);
+  write(DRAFT_KEY, null);
+}
+
+/**
+ * Finishes the draft: saves it on this device right away, then to the
+ * account, then asks the AI for a summary shown below the entry on Home.
+ */
+export function finishAndSave(draft: Workout): Workout {
+  const finished = finishDraft(draft);
+  pushPending().catch((e) =>
+    console.warn("Could not save workout to your account yet:", e),
+  );
+  summarizeWorkout(finished)
+    .then(async (summary) => {
+      updateWorkout(finished.id, { summary, summaryState: undefined });
+      // Wait for the workout itself to be saved before storing its summary.
+      await pushPending().catch(() => {});
+      await saveSummary(finished.id, summary);
+    })
+    .catch(() => {
+      const w = read<Workout[]>(WORKOUTS_KEY, EMPTY).find(
+        (x) => x.id === finished.id,
+      );
+      if (!w?.summary) updateWorkout(finished.id, { summaryState: "failed" });
+    });
+  return finished;
 }
 
 export function newDraft(): Workout {
@@ -269,5 +391,11 @@ export function loadSampleData() {
       });
     });
   }
-  write(WORKOUTS_KEY, workouts);
+  write(WORKOUTS_KEY, [
+    ...read<Workout[]>(WORKOUTS_KEY, EMPTY),
+    ...workouts.map((w) => ({ ...w, pendingSync: true })),
+  ]);
+  pushPending().catch((e) =>
+    console.warn("Could not save sample workouts to your account:", e),
+  );
 }

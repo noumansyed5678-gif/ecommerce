@@ -1,6 +1,7 @@
 // Part 2: turns a logged workout into a short motivational summary.
 // Receives { name, exercises: [{ name, sets: [{ kg, reps }] }] }
 // Returns  { summary: string }
+// Only signed-in users of the app can call it.
 // The OpenRouter key is read from the Supabase secret OPENROUTER_API_KEY;
 // it never leaves this function.
 
@@ -60,9 +61,30 @@ function describe(body: unknown): string | null {
   return `${title}\n${lines.join("\n")}`;
 }
 
+/** True when the request carries a valid signed-in user's token. */
+async function isSignedIn(req: Request): Promise<boolean> {
+  const auth = req.headers.get("Authorization");
+  if (!auth?.startsWith("Bearer ")) return false;
+  // Ask Supabase Auth who this token belongs to; it rejects anything
+  // that isn't a valid, unexpired user session.
+  const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/auth/v1/user`, {
+    headers: {
+      Authorization: auth,
+      apikey: Deno.env.get("SUPABASE_ANON_KEY") ?? "",
+    },
+  }).catch(() => null);
+  if (!res?.ok) return false;
+  const user = await res.json().catch(() => null);
+  return typeof user?.id === "string";
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Use POST" }, 405);
+
+  if (!(await isSignedIn(req))) {
+    return json({ error: "Please sign in first" }, 401);
+  }
 
   const key = Deno.env.get("OPENROUTER_API_KEY");
   if (!key) return json({ error: "AI is not set up yet" }, 503);

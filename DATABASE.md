@@ -2,9 +2,11 @@
 
 Project: `ctjhodqtgcpojofifsfb` (https://ctjhodqtgcpojofifsfb.supabase.co)
 
-The website keeps each person's full workout history in their browser
-(local storage). When a workout is finished it is also saved as a row in
-Supabase, with its optional progress photo. Table and bucket setup lives in
+Everyone signs in with email and password (Supabase Auth) before using the
+app. Each person's workouts, sets, progress photos and AI summaries are saved
+to their account, so they appear on any device they sign in on. The browser
+keeps a copy for speed and for workouts logged while offline; they are
+uploaded at the next sign-in. Table and bucket setup lives in
 `supabase/migrations/`.
 
 ## Tables
@@ -16,17 +18,24 @@ One row per finished workout.
 | Column        | Type        | Notes                                                       |
 | ------------- | ----------- | ----------------------------------------------------------- |
 | `id`          | uuid        | Primary key                                                 |
-| `user_id`     | uuid, null  | Owner when signed in; empty for workouts logged without it  |
+| `user_id`     | uuid, null  | Owner. Empty only for test rows from before sign-in existed |
 | `name`        | text        | e.g. "Tuesday workout"                                      |
 | `started_at`  | timestamptz |                                                             |
 | `finished_at` | timestamptz |                                                             |
 | `photo_url`   | text, null  | **Optional.** Public link to the photo in `progress-photos` |
+| `summary`     | text, null  | The AI's motivational summary, once written                 |
 | `created_at`  | timestamptz |                                                             |
 
 ### `workout_exercises` and `exercise_sets`
 
-Exercises (in order) and their sets (kg, reps, done) for a workout. Owner-only;
-the website does not write to them yet.
+Exercises (in order) and their sets (kg, reps, done) for a workout. Only the
+owner can read or change them.
+
+### Function `save_workouts(p_workouts jsonb)`
+
+Saves whole workouts with their exercises and sets in one transaction, owned
+by the caller. A workout whose id already exists is skipped, so retries are
+safe. Signed-in users only; it runs with the caller's permissions.
 
 ## Storage buckets
 
@@ -38,7 +47,7 @@ the website does not write to them yet.
 - **Allowed:** images only (JPEG, PNG, WebP, GIF, HEIC/HEIF, AVIF), up to
   **5 MB** each. The website checks this first and explains politely; the
   bucket enforces it too.
-- Files are named `YYYY-MM-DD/<random-id>.<ext>`.
+- Files are named `<user-id>/<random-id>.<ext>`.
 
 ### `media` (private)
 
@@ -60,25 +69,34 @@ owner can upload, view, replace or delete files in their own folder
 - **Secret:** reads the OpenRouter key from the Supabase secret
   `OPENROUTER_API_KEY`. The key is never in the code, the website, Vercel or
   the browser.
+- **Signed-in users only:** it checks the caller's sign-in with Supabase Auth
+  and answers 401 otherwise.
 - Called automatically when a workout is finished; the Home page shows a
   thinking face, then the summary below that workout.
 - Code: `supabase/functions/workout-summary/index.ts`.
 
-## What's open for now
+## Who can do what
 
-| What                                | Who                                          |
-| ----------------------------------- | -------------------------------------------- |
-| Add photos to `progress-photos`     | **Anyone**, signed in or not                 |
-| View photos in `progress-photos`    | **Anyone** with the link (public bucket)     |
-| Change or delete those photos       | **Nobody** from the website (dashboard only) |
-| Add rows to `workouts`              | **Anyone**; unowned, or owned by themselves  |
-| Read rows in `workouts`             | Only the signed-in owner of each row         |
-| Call `workout-summary`              | **Anyone** (no sign-in check)                |
-| Everything in the `media` bucket    | Only the signed-in owner                     |
+| What                                | Who                                              |
+| ----------------------------------- | ------------------------------------------------ |
+| Use any page of the app             | Signed-in users (others are sent to `/login`)    |
+| Read, add, change, delete workouts  | Only the signed-in owner                         |
+| Add photos to `progress-photos`     | Signed-in users, into their own folder only      |
+| View photos in `progress-photos`    | **Anyone** with the link (public bucket)         |
+| Change or delete those photos       | **Nobody** from the website (dashboard only)     |
+| Call `workout-summary`              | Signed-in users                                  |
+| Everything in the `media` bucket    | Only the signed-in owner                         |
 
-To tighten later: require sign-in to add photos and rows, make
-`progress-photos` private with signed links, and require a signed-in user to
-call `workout-summary`.
+Progress photos stay public so a link opens the picture; the links contain
+random ids, so they can't be guessed.
+
+## Sign-in settings (Supabase → Authentication)
+
+- **Email provider:** on, with "Confirm email" on: new accounts confirm their
+  address by email before the first sign-in.
+- **URL Configuration:** Site URL `https://gym-tracker-noumansyed.vercel.app`;
+  redirect URLs `https://gym-tracker-noumansyed.vercel.app/**` and
+  `http://localhost:3000/**` (used by confirmation and password-reset emails).
 
 ## Website settings (Vercel → Settings → Environment Variables)
 
