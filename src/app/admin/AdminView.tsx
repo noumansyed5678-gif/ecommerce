@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { BackIcon } from "@/components/icons";
 import {
@@ -8,6 +9,7 @@ import {
   deletePhoto,
   deleteWorkout,
   listUsers,
+  setAdmin,
   useIsAdmin,
   userWorkouts,
 } from "@/lib/admin";
@@ -54,9 +56,37 @@ export default function AdminView() {
 }
 
 function Users() {
+  const myId = useSession()?.user.id;
+  const router = useRouter();
   const [users, setUsers] = useState<AdminUser[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [changing, setChanging] = useState<string | null>(null);
+  const [roleError, setRoleError] = useState<{ id: string; text: string }>();
+
+  const changeRole = async (u: AdminUser) => {
+    const makeAdmin = !u.is_admin;
+    const isMe = u.user_id === myId;
+    const question = makeAdmin
+      ? `Make ${u.email} an admin? They'll be able to see everyone's workouts and delete any workout or photo.`
+      : isMe
+        ? "Remove your own admin role? You'll lose access to this page."
+        : `Remove admin from ${u.email}?`;
+    if (!window.confirm(question)) return;
+    setChanging(u.user_id);
+    setRoleError(undefined);
+    try {
+      await setAdmin(u.user_id, makeAdmin);
+      if (isMe && !makeAdmin) {
+        router.push("/account");
+        return;
+      }
+      load();
+    } catch (e) {
+      setRoleError({ id: u.user_id, text: (e as Error).message });
+    }
+    setChanging(null);
+  };
 
   const load = useCallback(() => {
     listUsers()
@@ -106,15 +136,38 @@ function Users() {
                 </span>
               )}
             </div>
-            {u.workout_count > 0 && (
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                aria-expanded={open === u.user_id}
-                onClick={() => setOpen(open === u.user_id ? null : u.user_id)}
-                className="h-11 self-start rounded-xl border border-line px-4 text-sm font-medium hover:border-line-strong"
+                disabled={changing === u.user_id}
+                onClick={() => changeRole(u)}
+                className={`h-11 rounded-xl border px-4 text-sm font-medium disabled:opacity-60 ${
+                  u.is_admin
+                    ? "border-line text-[#ff8a7a] hover:border-[#ff8a7a]"
+                    : "border-accent text-accent hover:bg-accent hover:text-ink"
+                }`}
               >
-                {open === u.user_id ? "Hide workouts" : "Show workouts"}
+                {changing === u.user_id
+                  ? "Saving…"
+                  : u.is_admin
+                    ? "Remove admin"
+                    : "Make admin"}
               </button>
+              {u.workout_count > 0 && (
+                <button
+                  type="button"
+                  aria-expanded={open === u.user_id}
+                  onClick={() => setOpen(open === u.user_id ? null : u.user_id)}
+                  className="h-11 rounded-xl border border-line px-4 text-sm font-medium hover:border-line-strong"
+                >
+                  {open === u.user_id ? "Hide workouts" : "Show workouts"}
+                </button>
+              )}
+            </div>
+            {roleError?.id === u.user_id && (
+              <p role="alert" className="text-sm text-[#ff8a7a]">
+                {roleError.text}
+              </p>
             )}
             {open === u.user_id && (
               <UserWorkouts userId={u.user_id} onChange={load} />

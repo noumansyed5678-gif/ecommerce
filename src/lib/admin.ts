@@ -52,6 +52,15 @@ export async function listUsers(): Promise<AdminUser[]> {
   return (data ?? []) as AdminUser[];
 }
 
+/** Makes a user admin, or removes admin. Admins only; keeps at least one. */
+export async function setAdmin(userId: string, admin: boolean): Promise<void> {
+  const { error } = await supabase().rpc("admin_set_admin", {
+    p_user_id: userId,
+    p_admin: admin,
+  });
+  if (error) throw new Error(error.message);
+}
+
 /** A user's workouts, newest first. Admins only (others see only their own). */
 export async function userWorkouts(userId: string): Promise<Workout[]> {
   return (await fetchWorkouts(userId)).reverse();

@@ -40,8 +40,10 @@ safe. Signed-in users only; it runs with the caller's permissions.
 ### `user_roles`
 
 Who is an admin. One row per admin: `user_id`, `role` (`'admin'`),
-`created_at`. Each user can read only their own row; nobody can add or change
-roles from the website. Grant admin in the SQL editor:
+`created_at`. Each user can read only their own row. Admins change roles
+with the **Make admin / Remove admin** buttons on `/admin`; the app always
+keeps at least one admin. To grant the very first admin, or as a fallback,
+use the SQL editor:
 
 ```sql
 insert into public.user_roles (user_id, role)
@@ -56,6 +58,9 @@ Remove it with `delete from public.user_roles where user_id = '…';`.
   rules below; not callable over the API.
 - `admin_list_users()`: every user's email, join date, last sign-in, admin
   flag, workout and photo counts. Refuses non-admins.
+- `admin_set_admin(user_id, admin)`: makes a user admin (`true`) or removes
+  admin (`false`). Refuses non-admins, unknown users, and removing the last
+  admin.
 - `admin_remove_photo_link(workout_id)`: clears a workout's `photo_url`
   after an admin deletes the photo. Refuses non-admins.
 
@@ -115,7 +120,7 @@ what a person can't use.
 | See the list of users (`/admin`)         | No                       | Yes                |
 | Call `workout-summary`                   | Yes                      | Yes                |
 | `media` bucket                           | Own files only           | Own files only     |
-| Grant or remove admin                    | No                       | No (SQL editor only) |
+| Grant or remove admin                    | No                       | Yes (keeps one)    |
 | Visitors who aren't signed in            | Sent to `/login`, no data |                    |
 
 Progress photos stay public so a link opens the picture; the links contain
