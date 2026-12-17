@@ -3,13 +3,12 @@
 import Link from "next/link";
 import { useState } from "react";
 import { BackIcon } from "@/components/icons";
-import { useIsAdmin } from "@/lib/admin";
-import { useSession } from "@/lib/auth";
+import { useRole, useSession } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 
 export default function AccountView() {
   const session = useSession();
-  const isAdmin = useIsAdmin();
+  const role = useRole();
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(
@@ -89,12 +88,14 @@ export default function AccountView() {
         </button>
       </form>
 
-      {isAdmin && (
+      {role && (
         <Link
           href="/admin"
           className="flex h-12 items-center justify-center rounded-2xl border border-accent text-base font-semibold text-accent hover:bg-accent hover:text-ink"
         >
-          Admin: manage users and photos
+          {role === "admin"
+            ? "Admin: manage users and photos"
+            : "View all users' workouts"}
         </Link>
       )}
 

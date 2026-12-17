@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useSession } from "./auth";
+import type { Role } from "./auth";
 import { fetchWorkouts, PHOTO_BUCKET } from "./cloud";
 import { supabase } from "./supabase";
 import type { Workout } from "./workouts";
@@ -10,58 +9,33 @@ import type { Workout } from "./workouts";
 // these helpers only decide what to show. A non-admin calling them gets
 // an error or nothing back.
 
-/** Whether the signed-in user is an admin. `undefined` while checking. */
-export function useIsAdmin(): boolean | undefined {
-  const userId = useSession()?.user.id;
-  const [result, setResult] = useState<{ userId: string; admin: boolean }>();
-
-  useEffect(() => {
-    if (!userId) return;
-    let live = true;
-    supabase()
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", userId)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (live) setResult({ userId, admin: data?.role === "admin" });
-      });
-    return () => {
-      live = false;
-    };
-  }, [userId]);
-
-  if (!userId) return false;
-  return result?.userId === userId ? result.admin : undefined;
-}
-
 export type AdminUser = {
   user_id: string;
   email: string;
   created_at: string;
   last_sign_in_at: string | null;
-  is_admin: boolean;
+  role: Role;
   workout_count: number;
   photo_count: number;
 };
 
-/** Every user with their workout and photo counts. Admins only. */
+/** Every user with their role, workout and photo counts. Admins and readers. */
 export async function listUsers(): Promise<AdminUser[]> {
   const { data, error } = await supabase().rpc("admin_list_users");
   if (error) throw new Error(error.message);
   return (data ?? []) as AdminUser[];
 }
 
-/** Makes a user admin, or removes admin. Admins only; keeps at least one. */
-export async function setAdmin(userId: string, admin: boolean): Promise<void> {
-  const { error } = await supabase().rpc("admin_set_admin", {
+/** Sets a user's role (null = normal user). Admins only; keeps one admin. */
+export async function setRole(userId: string, role: Role): Promise<void> {
+  const { error } = await supabase().rpc("admin_set_role", {
     p_user_id: userId,
-    p_admin: admin,
+    p_role: role,
   });
   if (error) throw new Error(error.message);
 }
 
-/** A user's workouts, newest first. Admins only (others see only their own). */
+/** A user's workouts, newest first. Admins and readers (others: own only). */
 export async function userWorkouts(userId: string): Promise<Workout[]> {
   return (await fetchWorkouts(userId)).reverse();
 }
@@ -94,7 +68,9 @@ export async function deletePhoto(w: Workout): Promise<void> {
 export async function deleteWorkout(w: Workout): Promise<void> {
   const path = w.photoUrl && photoPath(w.photoUrl);
   if (path) {
-    const { error } = await supabase().storage.from(PHOTO_BUCKET).remove([path]);
+    const { error } = await supabase()
+      .storage.from(PHOTO_BUCKET)
+      .remove([path]);
     if (error) throw new Error(error.message);
   }
   const { data, error } = await supabase()

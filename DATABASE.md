@@ -39,30 +39,34 @@ safe. Signed-in users only; it runs with the caller's permissions.
 
 ### `user_roles`
 
-Who is an admin. One row per admin: `user_id`, `role` (`'admin'`),
-`created_at`. Each user can read only their own row. Admins change roles
-with the **Make admin / Remove admin** buttons on `/admin`; the app always
-keeps at least one admin. To grant the very first admin, or as a fallback,
-use the SQL editor:
+Who has a special role. One row per user with a role: `user_id`, `role`
+(`'admin'` or `'reader'`), `created_at`. Users with no row are normal users.
+Each user can read only their own row.
+
+Admins change roles with the **Role** picker on `/admin` (User, Reader,
+Admin); the app always keeps at least one admin. To grant the very first
+admin, or as a fallback, use the SQL editor (`'admin'` or `'reader'`):
 
 ```sql
 insert into public.user_roles (user_id, role)
-select id, 'admin' from auth.users where email = 'person@example.com';
+select id, 'reader' from auth.users where email = 'person@example.com'
+on conflict (user_id) do update set role = excluded.role;
 ```
 
-Remove it with `delete from public.user_roles where user_id = '…';`.
+Make them a normal user again with
+`delete from public.user_roles where user_id = (select id from auth.users where email = 'person@example.com');`.
 
-### Admin functions
+### Role functions
 
-- `private.is_admin()`: true when the caller is an admin. Used inside the
-  rules below; not callable over the API.
-- `admin_list_users()`: every user's email, join date, last sign-in, admin
-  flag, workout and photo counts. Refuses non-admins.
-- `admin_set_admin(user_id, admin)`: makes a user admin (`true`) or removes
-  admin (`false`). Refuses non-admins, unknown users, and removing the last
+- `private.is_admin()`, `private.is_reader()`, `private.can_view_all()`
+  (admin or reader): used inside the rules below; not callable over the API.
+- `admin_list_users()`: every user's email, join date, last sign-in, role,
+  workout and photo counts. Admins and readers only.
+- `admin_set_role(user_id, role)`: sets `'admin'`, `'reader'` or `null`
+  (normal user). Admins only; refuses unknown users and removing the last
   admin.
 - `admin_remove_photo_link(workout_id)`: clears a workout's `photo_url`
-  after an admin deletes the photo. Refuses non-admins.
+  after an admin deletes the photo. Admins only.
 
 ## Storage buckets
 
@@ -104,24 +108,24 @@ owner can upload, view, replace or delete files in their own folder
 
 ## Who can do what
 
-There are two roles: **users** (everyone who signs in) and **admins** (listed
-in `user_roles`). The database enforces all of this; the website only hides
-what a person can't use.
+Three roles: **users** (everyone who signs in), **readers** (view-only) and
+**admins**. The database enforces all of this; the website only hides what a
+person can't use.
 
-| What                                     | User                     | Admin              |
-| ---------------------------------------- | ------------------------ | ------------------ |
-| Use any page of the app                  | Yes (signed in)          | Yes                |
-| See workouts, exercises, sets            | Own only                 | Everyone's         |
-| Add or change workouts                   | Own only                 | Own only           |
-| Delete workouts                          | Own only                 | Anyone's           |
-| Add progress photos                      | Into own folder          | Into own folder    |
-| View progress photos                     | Anyone with the link     | Anyone with link   |
-| Delete progress photos                   | No                       | Anyone's           |
-| See the list of users (`/admin`)         | No                       | Yes                |
-| Call `workout-summary`                   | Yes                      | Yes                |
-| `media` bucket                           | Own files only           | Own files only     |
-| Grant or remove admin                    | No                       | Yes (keeps one)    |
-| Visitors who aren't signed in            | Sent to `/login`, no data |                    |
+| What                               | User              | Reader             | Admin            |
+| ---------------------------------- | ----------------- | ------------------ | ---------------- |
+| Pages                              | All except /admin | /admin, /account   | All              |
+| See workouts, exercises, sets      | Own only          | Everyone's         | Everyone's       |
+| Log, change workouts               | Own only          | No                 | Own only         |
+| Delete workouts                    | Own only          | No                 | Anyone's         |
+| Add progress photos / media files  | Own folder        | No                 | Own folder       |
+| View progress photos               | With the link     | With the link      | With the link    |
+| Delete progress photos             | No                | No                 | Anyone's         |
+| See the list of users              | No                | Yes                | Yes              |
+| Change roles                       | No                | No                 | Yes (keeps one admin) |
+| Call `workout-summary`             | Yes               | Yes                | Yes              |
+
+Visitors who aren't signed in are sent to `/login` and can't read any data.
 
 Progress photos stay public so a link opens the picture; the links contain
 random ids, so they can't be guessed.

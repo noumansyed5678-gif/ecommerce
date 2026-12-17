@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useRole } from "@/lib/auth";
 import { ChartIcon, DumbbellIcon, HomeIcon, MediaIcon } from "./icons";
 
 const items = [
@@ -13,6 +14,8 @@ const items = [
 
 export default function BottomNav() {
   const pathname = usePathname();
+  // Readers only have the All users and Account pages.
+  if (useRole() === "reader") return null;
   return (
     <nav
       aria-label="Main"

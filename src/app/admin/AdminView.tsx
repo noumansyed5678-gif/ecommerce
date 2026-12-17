@@ -9,11 +9,10 @@ import {
   deletePhoto,
   deleteWorkout,
   listUsers,
-  setAdmin,
-  useIsAdmin,
+  setRole,
   userWorkouts,
 } from "@/lib/admin";
-import { useSession } from "@/lib/auth";
+import { type Role, useRefreshRole, useRole, useSession } from "@/lib/auth";
 import {
   fmtDate,
   fmtKg,
@@ -24,61 +23,86 @@ import {
   workoutVolume,
 } from "@/lib/workouts";
 
+const ROLE_LABEL = { admin: "Admin", reader: "Reader", user: "User" } as const;
+const roleKey = (r: Role) => r ?? "user";
+
 export default function AdminView() {
-  const isAdmin = useIsAdmin();
+  const role = useRole();
+  const canManage = role === "admin";
 
   return (
     <main className="flex flex-1 flex-col gap-5 px-5 pt-5 pb-6">
       <header className="flex items-center gap-3">
-        <Link
-          href="/account"
-          aria-label="Back to account"
-          className="flex size-11 items-center justify-center rounded-full border border-line bg-card hover:border-line-strong"
-        >
-          <BackIcon />
-        </Link>
+        {canManage && (
+          <Link
+            href="/account"
+            aria-label="Back to account"
+            className="flex size-11 items-center justify-center rounded-full border border-line bg-card hover:border-line-strong"
+          >
+            <BackIcon />
+          </Link>
+        )}
         <h1 className="font-display text-[30px] font-bold tracking-tight">
-          Admin
+          {canManage ? "Admin" : "All users"}
         </h1>
+        {role === "reader" && (
+          <Link
+            href="/account"
+            className="ml-auto flex h-11 items-center px-2 text-sm text-muted underline-offset-4 hover:text-fg hover:underline"
+          >
+            Account
+          </Link>
+        )}
       </header>
 
-      {isAdmin === undefined ? (
-        <div aria-busy="true" className="h-40" />
-      ) : isAdmin ? (
-        <Users />
+      {role === "reader" && (
+        <p className="rounded-2xl border border-line bg-card px-4 py-3 text-sm text-muted">
+          You have a <span className="text-fg">reader</span> account: you can
+          view everyone&apos;s workouts and photos, but not change anything.
+        </p>
+      )}
+
+      {role === "admin" || role === "reader" ? (
+        <Users canManage={canManage} />
       ) : (
         <p className="rounded-[20px] border border-line bg-card p-4 text-sm text-muted">
-          This page is for admins only.
+          This page is for admins and readers only.
         </p>
       )}
     </main>
   );
 }
 
-function Users() {
+function Users({ canManage }: { canManage: boolean }) {
   const myId = useSession()?.user.id;
   const router = useRouter();
+  const refreshRole = useRefreshRole();
   const [users, setUsers] = useState<AdminUser[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [changing, setChanging] = useState<string | null>(null);
   const [roleError, setRoleError] = useState<{ id: string; text: string }>();
 
-  const changeRole = async (u: AdminUser) => {
-    const makeAdmin = !u.is_admin;
+  const changeRole = async (u: AdminUser, next: Role) => {
+    if (next === u.role) return;
     const isMe = u.user_id === myId;
-    const question = makeAdmin
-      ? `Make ${u.email} an admin? They'll be able to see everyone's workouts and delete any workout or photo.`
-      : isMe
-        ? "Remove your own admin role? You'll lose access to this page."
-        : `Remove admin from ${u.email}?`;
-    if (!window.confirm(question)) return;
+    const question =
+      next === "admin"
+        ? `Make ${u.email} an admin? They'll be able to see everyone's workouts, delete any workout or photo, and change roles.`
+        : next === "reader"
+          ? `Make ${u.email} a reader? They'll be able to view everyone's workouts and photos, but can't log or change anything.`
+          : `Make ${u.email} a normal user? They'll only see their own workouts.`;
+    const warning = isMe
+      ? "\n\nThis is your own account: you'll lose admin access."
+      : "";
+    if (!window.confirm(question + warning)) return;
     setChanging(u.user_id);
     setRoleError(undefined);
     try {
-      await setAdmin(u.user_id, makeAdmin);
-      if (isMe && !makeAdmin) {
-        router.push("/account");
+      await setRole(u.user_id, next);
+      if (isMe) {
+        await refreshRole();
+        router.push(next === "reader" ? "/admin" : "/account");
         return;
       }
       load();
@@ -130,29 +154,43 @@ function Users() {
                   joined {fmtDate(u.created_at)}
                 </span>
               </div>
-              {u.is_admin && (
-                <span className="shrink-0 rounded-full bg-accent px-2.5 py-1 text-xs font-semibold text-ink">
-                  Admin
+              {u.role && (
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                    u.role === "admin"
+                      ? "bg-accent text-ink"
+                      : "border border-line-strong text-fg"
+                  }`}
+                >
+                  {ROLE_LABEL[u.role]}
                 </span>
               )}
             </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={changing === u.user_id}
-                onClick={() => changeRole(u)}
-                className={`h-11 rounded-xl border px-4 text-sm font-medium disabled:opacity-60 ${
-                  u.is_admin
-                    ? "border-line text-[#ff8a7a] hover:border-[#ff8a7a]"
-                    : "border-accent text-accent hover:bg-accent hover:text-ink"
-                }`}
-              >
-                {changing === u.user_id
-                  ? "Saving…"
-                  : u.is_admin
-                    ? "Remove admin"
-                    : "Make admin"}
-              </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {canManage && (
+                <label className="flex h-11 items-center gap-2 rounded-xl border border-line pr-1 pl-3 text-sm text-muted">
+                  Role
+                  <select
+                    value={roleKey(u.role)}
+                    disabled={changing === u.user_id}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      changeRole(u, v === "user" ? null : (v as Role));
+                    }}
+                    aria-label={`Role for ${u.email}`}
+                    className="h-9 rounded-lg bg-ink px-2 text-sm font-medium text-fg disabled:opacity-60"
+                  >
+                    <option value="user">User</option>
+                    <option value="reader">Reader (view only)</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </label>
+              )}
+              {changing === u.user_id && (
+                <span className="text-sm text-muted" aria-live="polite">
+                  Saving…
+                </span>
+              )}
               {u.workout_count > 0 && (
                 <button
                   type="button"
@@ -170,7 +208,11 @@ function Users() {
               </p>
             )}
             {open === u.user_id && (
-              <UserWorkouts userId={u.user_id} onChange={load} />
+              <UserWorkouts
+                userId={u.user_id}
+                canManage={canManage}
+                onChange={load}
+              />
             )}
           </li>
         ))}
@@ -181,9 +223,11 @@ function Users() {
 
 function UserWorkouts({
   userId,
+  canManage,
   onChange,
 }: {
   userId: string;
+  canManage: boolean;
   onChange: () => void;
 }) {
   const myId = useSession()?.user.id;
@@ -260,40 +304,42 @@ function UserWorkouts({
               />
             </a>
           )}
-          <div className="flex flex-wrap gap-2">
-            {w.photoUrl && (
+          {canManage && (
+            <div className="flex flex-wrap gap-2">
+              {w.photoUrl && (
+                <button
+                  type="button"
+                  disabled={busy === w.id}
+                  onClick={() =>
+                    run(
+                      w,
+                      `Delete the photo from “${w.name}”? This can't be undone.`,
+                      deletePhoto,
+                      (x) => ({ ...x, photoUrl: undefined }),
+                    )
+                  }
+                  className="h-11 rounded-xl border border-line px-3.5 text-sm font-medium text-[#ff8a7a] hover:border-[#ff8a7a] disabled:opacity-60"
+                >
+                  Delete photo
+                </button>
+              )}
               <button
                 type="button"
                 disabled={busy === w.id}
                 onClick={() =>
                   run(
                     w,
-                    `Delete the photo from “${w.name}”? This can't be undone.`,
-                    deletePhoto,
-                    (x) => ({ ...x, photoUrl: undefined }),
+                    `Delete “${w.name}” (${fmtDate(w.startedAt)}) and its photo? This can't be undone.`,
+                    deleteWorkout,
+                    () => null,
                   )
                 }
                 className="h-11 rounded-xl border border-line px-3.5 text-sm font-medium text-[#ff8a7a] hover:border-[#ff8a7a] disabled:opacity-60"
               >
-                Delete photo
+                {busy === w.id ? "Deleting…" : "Delete workout"}
               </button>
-            )}
-            <button
-              type="button"
-              disabled={busy === w.id}
-              onClick={() =>
-                run(
-                  w,
-                  `Delete “${w.name}” (${fmtDate(w.startedAt)}) and its photo? This can't be undone.`,
-                  deleteWorkout,
-                  () => null,
-                )
-              }
-              className="h-11 rounded-xl border border-line px-3.5 text-sm font-medium text-[#ff8a7a] hover:border-[#ff8a7a] disabled:opacity-60"
-            >
-              {busy === w.id ? "Deleting…" : "Delete workout"}
-            </button>
-          </div>
+            </div>
+          )}
         </article>
       ))}
     </div>
