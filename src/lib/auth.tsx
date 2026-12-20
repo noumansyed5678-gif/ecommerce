@@ -9,11 +9,11 @@ import {
   useEffect,
   useState,
 } from "react";
+import { fetchRole as fetchRoleFrom, type Role } from "@shared/api";
 import { supabase } from "./supabase";
 import { clearLocalData, syncWorkouts } from "./workouts";
 
-/** A signed-in user's role; `null` for a normal user. */
-export type Role = "admin" | "reader" | null;
+export type { Role } from "@shared/api";
 
 type AuthState = {
   /** `undefined` while checking for a saved sign-in. */
@@ -38,15 +38,8 @@ const PUBLIC_PATHS = ["/login"];
 /** The only pages a reader (view-only account) can open. */
 const READER_PATHS = ["/admin", "/account"];
 
-async function fetchRole(userId: string): Promise<Role> {
-  const { data } = await supabase()
-    .from("user_roles")
-    .select("role")
-    .eq("user_id", userId)
-    .maybeSingle();
-  const role = data?.role;
-  return role === "admin" || role === "reader" ? role : null;
-}
+const fetchRole = (userId: string): Promise<Role> =>
+  fetchRoleFrom(supabase(), userId).catch(() => null);
 
 /**
  * Keeps track of who is signed in and their role, sends signed-out
