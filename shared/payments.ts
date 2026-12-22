@@ -1,6 +1,6 @@
 // Premium and payments, shared by the website and the phone app. Reading
 // goes straight to the database; paying goes through the edge functions,
-// which hold the Tap secret key.
+// which hold the MyFatoorah keys.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -96,14 +96,14 @@ async function invoke<T>(
   return data as T;
 }
 
-/** Starts a payment and returns Tap's payment page. */
+/** Starts a payment and returns MyFatoorah's payment page. */
 export const startCheckout = async (sb: SupabaseClient, plan: string) =>
-  (await invoke<{ url: string }>(sb, "tap-checkout", { plan })).url;
+  (await invoke<{ url: string }>(sb, "payment-checkout", { plan })).url;
 
-/** Asks Tap how a payment went, and saves the answer. */
-export const confirmPayment = async (sb: SupabaseClient, chargeId: string) =>
+/** Asks MyFatoorah how a payment went, and saves the answer. */
+export const confirmPayment = async (sb: SupabaseClient, paymentId: string) =>
   (
-    await invoke<{ status: PaymentStatus }>(sb, "tap-confirm", {
-      charge_id: chargeId,
+    await invoke<{ status: PaymentStatus }>(sb, "payment-confirm", {
+      payment_id: paymentId,
     })
   ).status;

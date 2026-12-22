@@ -74,13 +74,15 @@ Make them a normal user again with
 the price in the table editor; past payments keep the price they were made at.
 
 `payments` has one row per attempt: amount, `status` (`pending`, `paid`,
-`failed`, `refunded`), Tap's charge id, and the Premium period it paid for.
+`failed`, `refunded`), MyFatoorah's invoice id, and the Premium period it paid
+for.
 Someone has Premium while a `paid` row's `period_end` is in the future.
-`live_mode` is false for payments made with a test key.
+`live_mode` is false for payments made in test mode.
 
-People can read their own payments and change nothing. Only the Tap functions
-write here, through `apply_tap_charge(...)`, which checks the amount and
-currency and can safely run many times for the same payment.
+People can read their own payments and change nothing. Only the payment
+functions write here, through `apply_payment_result(...)`, which checks the
+amount and currency and can safely run many times for the same payment, and
+`apply_payment_refund(...)`.
 
 ## Storage buckets
 
@@ -120,54 +122,60 @@ owner can upload, view, replace or delete files in their own folder
   thinking face, then the summary below that workout.
 - Code: `supabase/functions/workout-summary/index.ts`.
 
-## Payments with Tap
+## Payments with MyFatoorah
 
 One payment on the website's `/premium` page gives 30 days of Premium. It
 doesn't renew by itself; paying again adds 30 days to the end. The phone app
 only shows the status, because Apple doesn't generally allow outside checkouts
 for digital features.
 
-1. `tap-checkout` (signed in) creates a charge at the price in `plans` and
-   returns Tap's payment page.
-2. `tap-webhook` is called by Tap with the result. It checks the `hashstring`
-   signature, then asks Tap's API for the charge and saves that answer.
-3. `tap-confirm` (signed in) does the same check when the person returns to
-   `/premium?tap_id=…`, so the result shows even if the webhook is slow.
+1. `payment-checkout` (signed in) creates an invoice at the price in `plans`
+   and returns MyFatoorah's payment page.
+2. `payment-webhook` is called by MyFatoorah with the result. It checks the
+   `MyFatoorah-Signature` header, then asks MyFatoorah's API for the payment
+   and saves that answer. Full refunds end the Premium they paid for.
+3. `payment-confirm` (signed in) does the same lookup when the person returns
+   to `/premium?paymentId=…`, so the result shows even if the webhook is slow.
 
 All three check callers themselves, so they are deployed with JWT
-verification off. Code: `supabase/functions/tap-*`; signature tests:
-`npm run test:payments`.
+verification off. Signature tests: `npm run test:payments`.
+
+### Secrets (Supabase → Edge Functions → Secrets)
+
+They go nowhere else: not in the code, Vercel, or the phone app.
+
+| Name                        | Value                                                    |
+| --------------------------- | -------------------------------------------------------- |
+| `MYFATOORAH_API_KEY`        | API key from Integration Settings → API Key              |
+| `MYFATOORAH_WEBHOOK_SECRET` | Secret key from Integration Settings → Webhook Settings  |
+| `MYFATOORAH_LIVE`           | `true` for real payments; leave it out for test mode     |
 
 ### Setup
 
-1. Create a Tap account and copy its **test** secret key (`sk_test_…`).
-2. Supabase → Edge Functions → Secrets: add `TAP_SECRET_KEY`. It goes nowhere
-   else: not in the code, Vercel, or the phone app.
-3. Pay on `/premium` with one of Tap's test cards:
-   https://developers.tap.company/docs/testing-cards
+1. Register a test account for Kuwait: https://docs.myfatoorah.com/docs/get-started
+2. In its portal, Integration Settings → Webhook Settings: enable webhooks,
+   choose **Version 2**, turn on the secret key, tick the payment and refund
+   status events, and enter
+   `https://ctjhodqtgcpojofifsfb.supabase.co/functions/v1/payment-webhook`
+3. Add the API key and webhook secret above.
+4. Pay on `/premium` with a test card:
+   https://docs.myfatoorah.com/docs/test-cards
 
-There's no webhook address to enter at Tap: each charge carries it
-(`https://ctjhodqtgcpojofifsfb.supabase.co/functions/v1/tap-webhook`).
+After paying, people always return to the live site, even when testing from
+localhost.
 
 ### Going live
 
-Replace `TAP_SECRET_KEY` with the live key (`sk_live_…`), then end any
-Premium given by test payments:
+Set up the webhook in the live portal too, replace both keys with the live
+ones, and set `MYFATOORAH_LIVE` to `true`. The live address in
+`_shared/myfatoorah.ts` is for Kuwait accounts. Then end any Premium given by
+test payments:
 
 ```sql
 update public.payments set status = 'refunded' where not live_mode and status = 'paid';
 ```
 
-While a test key is set, anyone can get Premium with a test card.
-
-### Refunds
-
-Refund in Tap's dashboard, then end that payment's Premium here (Tap doesn't
-tell the app about dashboard refunds):
-
-```sql
-update public.payments set status = 'refunded' where tap_charge_id = 'chg_…';
-```
+In test mode, anyone can get Premium with a test card.
 
 ## Who can do what
 

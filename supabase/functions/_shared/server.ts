@@ -1,7 +1,7 @@
-// Shared by the three Tap functions: replies, secrets, and the database.
+// Shared by the payment functions: replies, secrets, and the database.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import type { TapCharge } from "./tap.ts";
+import type { Account, InvoiceResult } from "./myfatoorah.ts";
 
 export const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -16,8 +16,15 @@ export const json = (body: unknown, status = 200) =>
     headers: { ...cors, "Content-Type": "application/json" },
   });
 
-/** The Tap secret key (sk_test_… or sk_live_…), kept in Supabase secrets. */
-export const tapSecret = () => Deno.env.get("TAP_SECRET_KEY")?.trim();
+const secret = (name: string) => Deno.env.get(name)?.trim();
+
+/** The MyFatoorah account from Supabase secrets; test mode unless told otherwise. */
+export function account(): Account | null {
+  const apiKey = secret("MYFATOORAH_API_KEY");
+  return apiKey ? { apiKey, live: secret("MYFATOORAH_LIVE") === "true" } : null;
+}
+
+export const webhookSecret = () => secret("MYFATOORAH_WEBHOOK_SECRET");
 
 export const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 
@@ -36,13 +43,23 @@ export async function caller(req: Request) {
   return data.user;
 }
 
-/** Saves what Tap says about a charge. Null if the charge isn't ours. */
-export async function applyCharge(c: TapCharge): Promise<string | null> {
-  const { data, error } = await db.rpc("apply_tap_charge", {
-    p_charge_id: c.id,
-    p_tap_status: c.status,
-    p_amount: c.amount,
-    p_currency: c.currency,
+/** Saves how an invoice is doing. Null if the invoice isn't ours. */
+export async function applyResult(r: InvoiceResult): Promise<string | null> {
+  const { data, error } = await db.rpc("apply_payment_result", {
+    p_invoice_id: r.invoiceId,
+    p_result: r.result,
+    p_provider_status: r.providerStatus,
+    p_amount: r.amount,
+    p_currency: r.currency,
+  });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+/** Ends the Premium an invoice paid for. Null if the invoice isn't ours. */
+export async function applyRefund(invoiceId: string): Promise<string | null> {
+  const { data, error } = await db.rpc("apply_payment_refund", {
+    p_invoice_id: invoiceId,
   });
   if (error) throw new Error(error.message);
   return data;

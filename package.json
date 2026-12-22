@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:payments": "node --test supabase/functions/_shared/tap.test.ts"
+    "test:payments": "node --test supabase/functions/_shared/myfatoorah.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",

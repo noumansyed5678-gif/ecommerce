@@ -50,13 +50,13 @@ const errorText = (e: unknown) =>
 export default function PremiumView() {
   const userId = useSession()?.user.id;
   const router = useRouter();
-  // Tap adds the charge id when it sends people back here after paying.
-  const chargeId = useSearchParams().get("tap_id");
+  // MyFatoorah adds this when it sends people back here after paying.
+  const paymentId = useSearchParams().get("paymentId");
 
   const [data, setData] = useState<Data | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
-  const [confirming, setConfirming] = useState(Boolean(chargeId));
+  const [confirming, setConfirming] = useState(Boolean(paymentId));
   const [busyPlan, setBusyPlan] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -95,9 +95,9 @@ export default function PremiumView() {
   useEffect(() => {
     if (!userId) return;
     // Started from a timer so the effect itself doesn't set state.
-    const t = setTimeout(() => void (chargeId ? check(chargeId) : load()), 0);
+    const t = setTimeout(() => void (paymentId ? check(paymentId) : load()), 0);
     return () => clearTimeout(t);
-  }, [userId, chargeId, check, load]);
+  }, [userId, paymentId, check, load]);
 
   // Coming back with the browser's Back button can restore this page as it
   // was, with the button still busy.
@@ -147,10 +147,10 @@ export default function PremiumView() {
           >
             {message.text}
           </p>
-          {chargeId && message.tone !== "good" && (
+          {paymentId && message.tone !== "good" && (
             <button
               type="button"
-              onClick={() => check(chargeId)}
+              onClick={() => check(paymentId)}
               className="h-11 rounded-xl border border-line bg-card px-4 text-sm font-semibold hover:border-line-strong"
             >
               Check again
@@ -214,7 +214,7 @@ export default function PremiumView() {
                     : "Get Premium"}
               </button>
               <p className="text-xs text-muted">
-                You&apos;ll pay on Tap&apos;s secure page. Gym Tracker never
+                You&apos;ll pay on MyFatoorah&apos;s secure page. Gym Tracker never
                 sees your card details.
               </p>
             </section>
