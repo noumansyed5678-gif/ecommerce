@@ -103,7 +103,7 @@ export default function AccountView() {
           className="flex h-12 items-center justify-center rounded-2xl border border-accent text-base font-semibold text-accent hover:bg-accent hover:text-ink"
         >
           {role === "admin"
-            ? "Admin: manage users and photos"
+            ? "Admin: users, photos and payments"
             : "View all users' workouts"}
         </Link>
       )}

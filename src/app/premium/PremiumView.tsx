@@ -10,16 +10,16 @@ import {
   fetchPremiumUntil,
   fmtMoney,
   startCheckout,
-  type Payment,
   type PaymentStatus,
   type Plan,
 } from "@shared/payments";
 import { BackIcon } from "@/components/icons";
+import PaymentHistory from "@/components/PaymentHistory";
 import { useSession } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import { fmtDate } from "@/lib/workouts";
 
-type Data = { plans: Plan[]; payments: Payment[]; until: string | null };
+type Data = { plans: Plan[]; until: string | null };
 type Message = { tone: "good" | "bad" | "wait"; text: string };
 
 const RESULT: Record<PaymentStatus, Message> = {
@@ -33,13 +33,6 @@ const RESULT: Record<PaymentStatus, Message> = {
     text: "Your payment is still being processed. Check again in a minute.",
   },
   refunded: { tone: "wait", text: "This payment was refunded." },
-};
-
-const STATUS_LABEL: Record<PaymentStatus, string> = {
-  paid: "Paid",
-  failed: "Not completed",
-  pending: "Waiting",
-  refunded: "Refunded",
 };
 
 const TONE = { good: "text-accent", bad: "text-[#ff8a7a]", wait: "text-fg" };
@@ -63,17 +56,22 @@ export default function PremiumView() {
     if (!userId) return;
     const sb = supabase();
     try {
-      const [plans, payments, until] = await Promise.all([
+      const [plans, until] = await Promise.all([
         fetchPlans(sb),
-        fetchPayments(sb, userId),
         fetchPremiumUntil(sb, userId),
       ]);
-      setData({ plans, payments, until });
+      setData({ plans, until });
       setLoadFailed(false);
     } catch {
       setLoadFailed(true);
     }
   }, [userId]);
+
+  const fetchPage = useCallback(
+    async (before?: string) =>
+      userId ? fetchPayments(supabase(), userId, before) : [],
+    [userId],
+  );
 
   const check = useCallback(
     async (id: string) => {
@@ -223,22 +221,8 @@ export default function PremiumView() {
             </section>
           ))}
 
-          {data.payments.length > 0 && (
-            <section className="flex flex-col gap-3 rounded-[20px] border border-line bg-card p-4">
-              <h2 className="text-[17px] font-semibold">Payments</h2>
-              <ul className="flex flex-col gap-2 text-sm">
-                {data.payments.map((p) => (
-                  <li key={p.id} className="flex justify-between gap-3">
-                    <span className="text-muted">{fmtDate(p.createdAt)}</span>
-                    <span>
-                      {fmtMoney(p.amount, p.currency)} ·{" "}
-                      {STATUS_LABEL[p.status]}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          {/* Hidden while a payment is checked, so it then loads the result. */}
+          {!confirming && <PaymentHistory fetchPage={fetchPage} />}
         </>
       )}
     </main>

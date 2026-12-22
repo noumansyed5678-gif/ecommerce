@@ -19,9 +19,18 @@ export type Payment = {
   amount: number;
   currency: string;
   status: PaymentStatus;
+  /** False for payments made in test mode: no real money moved. */
+  liveMode: boolean;
+  invoiceId: string | null;
   createdAt: string;
+  periodStart: string | null;
   periodEnd: string | null;
+  /** Who paid; only in the admin list. Null if the account was deleted. */
+  email?: string | null;
 };
+
+/** How many payments the lists load at a time. */
+export const PAYMENTS_PAGE = 20;
 
 /** "KWD 1.500": three decimals for dinars, two for most others. */
 export const fmtMoney = (amount: number, currency: string) =>
@@ -40,26 +49,64 @@ export async function fetchPlans(sb: SupabaseClient): Promise<Plan[]> {
   return (data ?? []).map((p) => ({ ...p, amount: Number(p.amount) }));
 }
 
-/** The person's latest payments, newest first. */
+const PAYMENT_COLUMNS =
+  "id, amount, currency, status, live_mode, invoice_id, created_at, period_start, period_end";
+
+type PaymentRow = {
+  id: string;
+  amount: number | string;
+  currency: string;
+  status: PaymentStatus;
+  live_mode: boolean;
+  invoice_id: string | null;
+  created_at: string;
+  period_start: string | null;
+  period_end: string | null;
+  email?: string | null;
+};
+
+const toPayment = (p: PaymentRow): Payment => ({
+  id: p.id,
+  amount: Number(p.amount),
+  currency: p.currency,
+  status: p.status,
+  liveMode: p.live_mode,
+  invoiceId: p.invoice_id,
+  createdAt: p.created_at,
+  periodStart: p.period_start,
+  periodEnd: p.period_end,
+  email: p.email,
+});
+
+/** A page of the person's payments, newest first, made before `before`. */
 export async function fetchPayments(
   sb: SupabaseClient,
   userId: string,
+  before?: string,
 ): Promise<Payment[]> {
-  const { data, error } = await sb
+  let query = sb
     .from("payments")
-    .select("id, amount, currency, status, created_at, period_end")
+    .select(PAYMENT_COLUMNS)
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
-    .limit(20);
+    .limit(PAYMENTS_PAGE);
+  if (before) query = query.lt("created_at", before);
+  const { data, error } = await query;
   if (error) throw new Error(error.message);
-  return (data ?? []).map((p) => ({
-    id: p.id,
-    amount: Number(p.amount),
-    currency: p.currency,
-    status: p.status,
-    createdAt: p.created_at,
-    periodEnd: p.period_end,
-  }));
+  return ((data ?? []) as PaymentRow[]).map(toPayment);
+}
+
+/** A page of everyone's payments, newest first. Admins only. */
+export async function fetchAllPayments(
+  sb: SupabaseClient,
+  before?: string,
+): Promise<Payment[]> {
+  const { data, error } = await sb.rpc("admin_list_payments", {
+    p_before: before ?? null,
+    p_limit: PAYMENTS_PAGE,
+  });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as PaymentRow[]).map(toPayment);
 }
 
 /** When Premium ends, or null if the person doesn't have it now. */

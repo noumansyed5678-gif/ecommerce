@@ -62,6 +62,15 @@ export default function AdminView() {
         </p>
       )}
 
+      {canManage && (
+        <Link
+          href="/admin/payments"
+          className="flex h-12 items-center justify-center rounded-2xl border border-line bg-card text-base font-semibold hover:border-line-strong"
+        >
+          Payment history
+        </Link>
+      )}
+
       {role === "admin" || role === "reader" ? (
         <Users canManage={canManage} />
       ) : (

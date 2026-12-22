@@ -84,6 +84,11 @@ functions write here, through `apply_payment_result(...)`, which checks the
 amount and currency and can safely run many times for the same payment, and
 `apply_payment_refund(...)`.
 
+The website lists a person's own payments on `/premium`, and everyone's on
+`/admin/payments`, 20 at a time. The admin list comes from
+`admin_list_payments(before, limit)`, which adds emails and refuses anyone who
+isn't an admin, readers included.
+
 ## Storage buckets
 
 ### `progress-photos` (public)
@@ -196,6 +201,7 @@ person can't use.
 | Delete progress photos             | No                | No                 | Anyone's         |
 | See the list of users              | No                | Yes                | Yes              |
 | Change roles                       | No                | No                 | Yes (keeps one admin) |
+| See payments                       | Own only          | Own only           | Everyone's       |
 | Get new AI summaries               | With Premium      | With Premium       | With Premium     |
 
 Visitors who aren't signed in are sent to `/login` and can't read any data.
