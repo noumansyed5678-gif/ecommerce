@@ -14,8 +14,11 @@ export type Workout = {
   photoUrl?: string;
   /** Short AI summary written after the workout is finished. */
   summary?: string;
-  /** "thinking" while the AI writes the summary; "failed" if it couldn't. */
-  summaryState?: "thinking" | "failed";
+  /**
+   * "thinking" while the AI writes the summary, "failed" if it couldn't,
+   * "locked" if the person doesn't have Premium.
+   */
+  summaryState?: "thinking" | "failed" | "locked";
   /** True until the workout is saved to the signed-in user's account. */
   pendingSync?: boolean;
 };

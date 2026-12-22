@@ -174,8 +174,17 @@ export async function saveSummary(
   fail(error);
 }
 
+/** Thrown when a feature needs Premium and the person doesn't have it. */
+export class PremiumRequiredError extends Error {
+  constructor() {
+    super("This is part of Premium");
+    this.name = "PremiumRequiredError";
+  }
+}
+
 /**
  * Asks the workout-summary edge function for a short motivational summary.
+ * Premium only: the function checks, and this throws PremiumRequiredError.
  * The OpenRouter key stays inside the edge function (a Supabase secret).
  */
 export async function summarizeWorkout(
@@ -194,6 +203,9 @@ export async function summarizeWorkout(
       },
     },
   );
+  if ((error?.context as Response | undefined)?.status === 403) {
+    throw new PremiumRequiredError();
+  }
   if (error || !data?.summary) throw error ?? new Error("No summary");
   return data.summary;
 }

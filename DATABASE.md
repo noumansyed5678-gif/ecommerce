@@ -116,15 +116,17 @@ owner can upload, view, replace or delete files in their own folder
 - **Secret:** reads the OpenRouter key from the Supabase secret
   `OPENROUTER_API_KEY`. The key is never in the code, the website, Vercel or
   the browser.
-- **Signed-in users only:** it checks the caller's sign-in with Supabase Auth
-  and answers 401 otherwise.
+- **Premium only:** it answers 401 without a sign-in, and 403 when the person
+  has no paid period in `payments` that is still running. Summaries already
+  written stay visible after Premium ends.
 - Called automatically when a workout is finished; the Home page shows a
   thinking face, then the summary below that workout.
 - Code: `supabase/functions/workout-summary/index.ts`.
 
 ## Payments with MyFatoorah
 
-One payment on the website's `/premium` page gives 30 days of Premium. It
+One payment on the website's `/premium` page gives 30 days of Premium, which
+unlocks AI summaries for new workouts. It
 doesn't renew by itself; paying again adds 30 days to the end. The phone app
 only shows the status, because Apple doesn't generally allow outside checkouts
 for digital features.
@@ -194,7 +196,7 @@ person can't use.
 | Delete progress photos             | No                | No                 | Anyone's         |
 | See the list of users              | No                | Yes                | Yes              |
 | Change roles                       | No                | No                 | Yes (keeps one admin) |
-| Call `workout-summary`             | Yes               | Yes                | Yes              |
+| Get new AI summaries               | With Premium      | With Premium       | With Premium     |
 
 Visitors who aren't signed in are sent to `/login` and can't read any data.
 

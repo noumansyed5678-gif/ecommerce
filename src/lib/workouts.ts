@@ -8,6 +8,7 @@ import {
   newId,
   type Workout,
 } from "@shared/workouts";
+import { PremiumRequiredError } from "@shared/api";
 import {
   fetchWorkouts,
   saveSummary,
@@ -211,11 +212,15 @@ export function finishAndSave(draft: Workout): Workout {
       await pushPending().catch(() => {});
       await saveSummary(finished.id, summary);
     })
-    .catch(() => {
+    .catch((e) => {
       const w = read<Workout[]>(WORKOUTS_KEY, EMPTY).find(
         (x) => x.id === finished.id,
       );
-      if (!w?.summary) updateWorkout(finished.id, { summaryState: "failed" });
+      if (!w?.summary) {
+        updateWorkout(finished.id, {
+          summaryState: e instanceof PremiumRequiredError ? "locked" : "failed",
+        });
+      }
     });
   return finished;
 }

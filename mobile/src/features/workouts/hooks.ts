@@ -4,6 +4,7 @@ import type { ImagePickerAsset } from 'expo-image-picker';
 import { Platform } from 'react-native';
 import {
   fetchWorkouts,
+  PremiumRequiredError,
   saveSummary,
   saveWorkouts,
   summarizeWorkout,
@@ -46,9 +47,11 @@ async function summarize(userId: string, w: Workout) {
       old?.map((x) => (x.id === w.id ? { ...x, summary } : x)),
     );
     setStatus(w.id, null);
-  } catch {
+  } catch (e) {
     // The workout is saved either way; it just shows without a summary.
-    setStatus(w.id, 'failed');
+    // Without Premium that's expected, not a failure. The app doesn't
+    // advertise Premium, since it can't be bought here (App Store rules).
+    setStatus(w.id, e instanceof PremiumRequiredError ? null : 'failed');
   }
 }
 

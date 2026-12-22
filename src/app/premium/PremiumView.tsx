@@ -196,6 +196,9 @@ export default function PremiumView() {
                   {fmtMoney(plan.amount, plan.currency)}
                 </span>
               </div>
+              <p className="text-sm">
+                A short AI summary after every workout you log.
+              </p>
               <p className="text-sm text-muted">
                 {data.until
                   ? `Adds ${plan.days} days to the end of your current Premium.`

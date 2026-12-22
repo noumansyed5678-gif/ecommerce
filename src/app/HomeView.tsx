@@ -267,6 +267,16 @@ function Summary({ workout: w }: { workout: Workout }) {
       </p>
     );
   }
+  if (w.summaryState === "locked") {
+    return (
+      <p className="rounded-xl bg-ink px-3 py-2.5 text-[13px] text-muted">
+        AI summaries are part of Premium.{" "}
+        <Link href="/premium" className="font-semibold text-accent underline">
+          Get Premium
+        </Link>
+      </p>
+    );
+  }
   if (!w.summary) return null;
   return (
     <p
