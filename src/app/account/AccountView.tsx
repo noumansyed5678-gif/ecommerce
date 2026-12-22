@@ -53,6 +53,15 @@ export default function AccountView() {
         </span>
       </section>
 
+      {role !== "reader" && (
+        <Link
+          href="/premium"
+          className="flex h-12 items-center justify-center rounded-2xl border border-line bg-card text-base font-semibold hover:border-line-strong"
+        >
+          Premium and payments
+        </Link>
+      )}
+
       <form
         onSubmit={changePassword}
         className="flex flex-col gap-3 rounded-[20px] border border-line bg-card p-4"

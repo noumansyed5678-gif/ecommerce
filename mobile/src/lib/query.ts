@@ -24,5 +24,6 @@ if (Platform.OS !== 'web') {
 export const keys = {
   role: (userId: string) => ['role', userId] as const,
   workouts: (userId: string) => ['workouts', userId] as const,
+  premium: (userId: string) => ['premium', userId] as const,
   users: () => ['users'] as const,
 };

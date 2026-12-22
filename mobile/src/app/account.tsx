@@ -1,14 +1,17 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
+import { fmtDate } from '@shared/workouts';
 import { StyleSheet, View } from 'react-native';
 import { Button, Card, Notice, PageHeader, Screen, Stack, Text, TextField } from '@/components/ui';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { authMessage, changePassword, signOut } from '@/features/auth/actions';
+import { usePremiumUntil } from '@/features/premium/hooks';
 import { space } from '@/theme/tokens';
 
 /** Who's signed in, change password, the All users page, sign out. */
 export default function AccountScreen() {
   const { session, role } = useAuth();
+  const premiumUntil = usePremiumUntil().data;
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -43,6 +46,11 @@ export default function AccountScreen() {
             {role ? (
               <Text variant="small" tone="accent">
                 {role === 'admin' ? 'Admin' : 'Reader (view only)'}
+              </Text>
+            ) : null}
+            {premiumUntil ? (
+              <Text variant="small" tone="accent">
+                Premium until {fmtDate(premiumUntil)}
               </Text>
             ) : null}
           </Card>
